@@ -8,6 +8,7 @@ dotenv.config()
 const express = require('express')
 const cors = require('cors')
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
+const { createRemoteJWKSet, jwtVerify } = require("jose-cjs");
 
 const app = express()
 
@@ -29,6 +30,37 @@ const client = new MongoClient(uri, {
     }
 });
 
+// JWKS
+
+const JWKS = createRemoteJWKSet(
+    new URL(`${process.env.CLIENT_URL}api/auth/jwks`)
+)
+
+// verify token
+const verifyToken = async (req, res, next) => {
+
+    const header = req?.headers?.authorization;
+    if (!header) {
+        return res.status(401).json({ message: "Unauthorized" })
+    }
+
+    const token = header.split(" ")[1];
+    if (!token) {
+        return res.status(401).json({ message: "Unauthorized" })
+    }
+
+    try {
+        const { payload } = await jwtVerify(token, JWKS);
+        console.log('payload:', payload);
+        return next();
+
+    } catch (err) {
+        console.log('error:',err);
+        return res.status(403).json({ message: "Forbidden" })
+    }
+
+
+}
 
 async function run() {
     try {
@@ -44,9 +76,9 @@ async function run() {
         })
 
         // get pet details
-        app.get('/pets/:id', async (req, res) => {
+        app.get('/pets/:id', verifyToken, async (req, res) => {
             const { id } = req.params;
-            const result = await petsCollection.findOne({_id: new ObjectId(id)})
+            const result = await petsCollection.findOne({ _id: new ObjectId(id) })
 
             res.json(result)
         })
