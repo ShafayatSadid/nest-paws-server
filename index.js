@@ -208,8 +208,61 @@ async function run() {
 
         })
 
-        
+        // GET by user
+        app.get('/requests/my-requests', verifyToken, async (req, res) => {
+            try {
 
+                const requests = await requestsCollection.find({ userId: new ObjectId(req.user.id) }).sort({ createdAt: -1 }).toArray();
+
+
+                const requestsWithPet = await Promise.all(
+                    requests.map(async (req) => {
+                        const pet = await petsCollection.findOne({ _id: req.petId });
+                        return { ...req, pet };
+                    })
+                );
+
+
+                res.json(requestsWithPet);
+
+            } catch (error) {
+                console.error('Error fetching my requests:', error);
+                res.status(500).json({ message: error.message });
+            }
+        });
+
+
+        // GET by pet
+        app.get('/requests/pet/:petId', verifyToken, async (req, res) => {
+            try {
+                
+                const { petId } = req.params;
+
+                
+                const pet = await petsCollection.findOne({ _id: new ObjectId(petId) });
+                if (!pet) {
+                    return res.status(404).json({ message: 'Pet not found' });
+                }
+
+             
+                if (pet.ownerEmail !== req.user.email) {
+                    return res.status(403).json({ message: 'Not authorized to view these requests' });
+                }
+
+                
+                const requests = await requestsCollection
+                    .find({ petId: new ObjectId(petId) })
+                    .sort({ createdAt: -1 })
+                    .toArray();
+
+              
+                res.json(requests);
+
+            } catch (error) {
+                console.error('Error fetching pet requests:', error);
+                res.status(500).json({ message: error.message });
+            }
+        });
 
 
         await client.db("admin").command({ ping: 1 });
