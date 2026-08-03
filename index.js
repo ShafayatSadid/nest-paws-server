@@ -235,31 +235,95 @@ async function run() {
         // GET by pet
         app.get('/requests/pet/:petId', verifyToken, async (req, res) => {
             try {
-                
+
                 const { petId } = req.params;
 
-                
+
                 const pet = await petsCollection.findOne({ _id: new ObjectId(petId) });
+                if (!pet) {
+                    return res.status(404).json({ message: 'Pet not found' });
+                }
+
+
+                if (pet.ownerEmail !== req.user.email) {
+                    return res.status(403).json({ message: 'Not authorized to view these requests' });
+                }
+
+
+                const requests = await requestsCollection
+                    .find({ petId: new ObjectId(petId) })
+                    .sort({ createdAt: -1 })
+                    .toArray();
+
+
+                res.json(requests);
+
+            } catch (error) {
+                console.error('Error fetching pet requests:', error);
+                res.status(500).json({ message: error.message });
+            }
+        });
+
+        // PUT approve or reject
+        app.put('/requests/:id/status', verifyToken, async (req, res) => {
+            try {
+                const { id } = req.params;
+                const { status } = req.body;
+
+                
+                const request = await requestsCollection.findOne({ _id: new ObjectId(id) });
+                if (!request) {
+                    return res.status(404).json({ message: 'Request not found' });
+                }
+
+            
+                const pet = await petsCollection.findOne({ _id: request.petId });
                 if (!pet) {
                     return res.status(404).json({ message: 'Pet not found' });
                 }
 
              
                 if (pet.ownerEmail !== req.user.email) {
-                    return res.status(403).json({ message: 'Not authorized to view these requests' });
+                    return res.status(403).json({ message: 'Not authorized' });
+                }
+
+               
+                if (request.status !== 'pending') {
+                    return res.status(400).json({ message: 'Request already processed' });
                 }
 
                 
-                const requests = await requestsCollection
-                    .find({ petId: new ObjectId(petId) })
-                    .sort({ createdAt: -1 })
-                    .toArray();
+                if (status === 'approved') {
+                    if (pet.adopted) {
+                        return res.status(400).json({ message: 'Pet is already adopted' });
+                    }
+
+                    
+                    await petsCollection.updateOne(
+                        { _id: new ObjectId(pet._id) },
+                        { $set: { adopted: true } }
+                    );
+
+                    await requestsCollection.updateMany(
+                        {
+                            petId: new ObjectId(pet._id),
+                            status: 'pending',
+                            _id: { $ne: new ObjectId(id) }
+                        },
+                        { $set: { status: 'rejected' } }
+                    );
+                }
 
               
-                res.json(requests);
+                await requestsCollection.updateOne(
+                    { _id: new ObjectId(id) },
+                    { $set: { status } }
+                );
+
+                res.json({ message: `Request ${status} successfully` });
 
             } catch (error) {
-                console.error('Error fetching pet requests:', error);
+                console.error('Error updating request status:', error);
                 res.status(500).json({ message: error.message });
             }
         });
