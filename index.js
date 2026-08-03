@@ -33,7 +33,7 @@ const client = new MongoClient(uri, {
 // JWKS
 
 const JWKS = createRemoteJWKSet(
-    new URL(`${process.env.CLIENT_URL}api/auth/jwks`)
+    new URL(`${process.env.CLIENT_URL}/api/auth/jwks`)
 )
 
 // verify token
@@ -52,10 +52,12 @@ const verifyToken = async (req, res, next) => {
     try {
         const { payload } = await jwtVerify(token, JWKS);
         console.log('payload:', payload);
+
+
         return next();
 
     } catch (err) {
-        console.log('error:',err);
+        console.log('error:', err);
         return res.status(403).json({ message: "Forbidden" })
     }
 
@@ -67,6 +69,7 @@ async function run() {
         await client.connect();
         const db = client.db("nest-paws-server")
         const petsCollection = db.collection("pets")
+        const requestCollections = db.collection("requests")
 
 
         // get all pets
@@ -82,6 +85,47 @@ async function run() {
 
             res.json(result)
         })
+
+        // add new pet
+        app.post('/pets', verifyToken, async (req, res) => {
+            const pet = req.body;
+            const result = await petsCollection.insertOne(pet)
+            res.json(result);
+        })
+
+        // delete 
+        app.delete('/pets/:petId', verifyToken, async (req, res) => {
+            const { petId } = req.params;
+            const result = await petsCollection.deleteOne({ _id: new ObjectId(petId) })
+            res.json(result)
+        })
+
+        // update
+        app.patch('/pets/:id', verifyToken, async (req, res) => {
+            const { id } = req.params
+            const pet = req.body
+
+
+            const result = await petsCollection.updateOne({ _id: new ObjectId(id) },
+                { $set: pet })
+
+            res.json(result)
+        })
+
+        // my listings ,get pets by user email
+        app.get('/my-listings', verifyToken, async (req, res) => {
+            const { email } = req.query;
+
+            const result = await petsCollection.find({
+                ownerEmail: email
+            }).toArray();
+
+            res.json(result);
+        });
+
+
+        
+
 
         await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You successfully connected to MongoDB!");
