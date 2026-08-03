@@ -51,9 +51,8 @@ const verifyToken = async (req, res, next) => {
 
     try {
         const { payload } = await jwtVerify(token, JWKS);
-        console.log('payload:', payload);
 
-
+        req.user = payload;
         return next();
 
     } catch (err) {
@@ -89,42 +88,53 @@ async function run() {
         // add new pet
         app.post('/pets', verifyToken, async (req, res) => {
             const pet = req.body;
+            pet.adopted = false;
             const result = await petsCollection.insertOne(pet)
             res.json(result);
         })
 
         // delete 
-        app.delete('/pets/:petId', verifyToken, async (req, res) => {
+        app.delete("/pets/:petId", verifyToken, async (req, res) => {
             const { petId } = req.params;
-            const result = await petsCollection.deleteOne({ _id: new ObjectId(petId) })
-            res.json(result)
-        })
+
+            const result = await petsCollection.deleteOne({
+                _id: new ObjectId(petId),
+                ownerEmail: req.user.email,
+            });
+
+            res.json(result);
+        });
 
         // update
-        app.patch('/pets/:id', verifyToken, async (req, res) => {
-            const { id } = req.params
-            const pet = req.body
+        app.patch("/pets/:id", verifyToken, async (req, res) => {
+            const { id } = req.params;
 
+            const result = await petsCollection.updateOne(
+                {
+                    _id: new ObjectId(id),
+                    ownerEmail: req.user.email,
+                },
+                {
+                    $set: req.body,
+                }
+            );
 
-            const result = await petsCollection.updateOne({ _id: new ObjectId(id) },
-                { $set: pet })
-
-            res.json(result)
-        })
+            res.json(result);
+        });
 
         // my listings ,get pets by user email
-        app.get('/my-listings', verifyToken, async (req, res) => {
-            const { email } = req.query;
-
-            const result = await petsCollection.find({
-                ownerEmail: email
-            }).toArray();
+        app.get("/my-listings", verifyToken, async (req, res) => {
+            const result = await petsCollection
+                .find({
+                    ownerEmail: req.user.email,
+                })
+                .toArray();
 
             res.json(result);
         });
 
 
-        
+
 
 
         await client.db("admin").command({ ping: 1 });
