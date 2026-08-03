@@ -163,50 +163,55 @@ async function run() {
         // post new request
 
         app.post('/requests', verifyToken, async (req, res) => {
+            try {
+                // ✅ সব ডেটা ডিস্ট্রাকচার
+                const { petId, pickupDate, message } = req.body;
 
+                const pet = await petsCollection.findOne({ _id: new ObjectId(petId) });
 
-            const { userEmail, petId } = req.body;
+                if (!pet) {
+                    return res.status(404).json({ message: 'Pet not found' });
+                }
 
-            const pet = await petsCollection.findOne({ _id: new ObjectId(petId) });
+                if (pet.ownerEmail === req.user.email) {
+                    return res.status(400).json({ message: "You cannot request to adopt your own pet" });
+                }
 
-            if (!pet) {
-                return res.status(404).json({ message: 'Pet not found' });
+                if (pet.adopted) {
+                    return res.status(400).json({ message: 'This pet is already adopted' });
+                }
+
+                const existing = await requestCollections.findOne({
+                    petId: new ObjectId(petId),
+                    userId: new ObjectId(req.user.id),
+                    status: 'pending',
+                });
+
+                if (existing) {
+                    return res.status(400).json({ message: 'You already have a pending request for this pet' });
+                }
+
+                // ✅ সব ভেরিয়েবল সঠিক
+                const newRequest = {
+                    petId: new ObjectId(petId),
+                    userId: new ObjectId(req.user.id),
+                    userEmail: req.user.email,      // ← ঠিক করা
+                    userName: req.user.name,
+                    pickupDate: new Date(pickupDate), // ← pickupDate পাওয়া যাচ্ছে
+                    message: message || '',           // ← message পাওয়া যাচ্ছে
+                    status: 'pending',
+                    createdAt: new Date(),
+                };
+
+                const result = await requestCollections.insertOne(newRequest);
+
+                res.json(result);
+
+            } catch (error) {
+                console.error('POST /requests error:', error);
+                res.status(500).json({ message: error.message });
             }
-
-            if (userEmail === req.user.email) {
-                return res.status(400).json({ message: "You cannot request to adopt your own pet" })
-            }
-
-            if (pet.adopted) {
-                return res.status(400).json({ message: 'This pet is already adopted' });
-            }
-
-            const existing = await requestsCollection.findOne({
-                petId: new ObjectId(petId),
-                userId: new ObjectId(req.user.id),
-                status: 'pending',
-            });
-
-            if (existing) {
-                return res.status(400).json({ message: 'You already have a pending request for this pet' });
-            }
-
-            const newRequest = {
-                petId: new ObjectId(petId),
-                userId: new ObjectId(req.user.id),
-                userEmail: userEmail,
-                userName: req.user.name,
-                pickupDate: new Date(pickupDate),
-                message: message || '',
-                status: 'pending',
-                createdAt: new Date(),
-            };
-
-            const result = await requestCollections.insertOne(newRequest)
-
-            res.status(201).json({ ...newRequest, _id: result.insertedId });
-
-        })
+        });
 
         // GET by user
         app.get('/requests/my-requests', verifyToken, async (req, res) => {
@@ -334,26 +339,26 @@ async function run() {
             try {
                 const { id } = req.params;
 
-                
+
                 const request = await requestsCollection.findOne({ _id: new ObjectId(id) });
                 if (!request) {
                     return res.status(404).json({ message: 'Request not found' });
                 }
 
-              
+
                 if (request.userId.toString() !== req.user.id) {
                     return res.status(403).json({ message: 'Not authorized to cancel this request' });
                 }
 
-                
+
                 if (request.status !== 'pending') {
                     return res.status(400).json({ message: 'Only pending requests can be cancelled' });
                 }
 
-                
+
                 await requestsCollection.deleteOne({ _id: new ObjectId(id) });
 
-               
+
                 res.json({ message: 'Request cancelled successfully' });
 
             } catch (error) {
