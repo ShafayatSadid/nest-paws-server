@@ -72,10 +72,38 @@ async function run() {
 
 
         // get all pets
+        // get all pets with search, filter, sort
         app.get('/pets', async (req, res) => {
-            const result = await petsCollection.find().toArray();
-            res.send(result);
-        })
+            try {
+                const { search, species, sort } = req.query;
+                let query = {};
+
+                //  Search by name (case-insensitive)
+                if (search) {
+                    query.name = { $regex: search, $options: 'i' };
+                }
+
+                //  Filter by species ($in)
+                if (species) {
+                    const speciesArray = species.split(',');
+                    query.species = { $in: speciesArray };
+                }
+
+                // Sorting
+                let sortOption = {};
+                if (sort) {
+                    const [field, order] = sort.split('_');
+                    sortOption[field] = order === 'desc' ? -1 : 1;
+                } else {
+                    sortOption = { createdAt: -1 }; // default newest first
+                }
+
+                const result = await petsCollection.find(query).sort(sortOption).toArray();
+                res.json(result);
+            } catch (error) {
+                res.status(500).json({ message: error.message });
+            }
+        });
 
         // get pet details
         app.get('/pets/:id', verifyToken, async (req, res) => {
@@ -124,16 +152,63 @@ async function run() {
 
         // my listings ,get pets by user email
         app.get("/my-listings", verifyToken, async (req, res) => {
-            const result = await petsCollection
-                .find({
-                    ownerEmail: req.user.email,
-                })
-                .toArray();
+            const result = await petsCollection.find({ ownerEmail: req.user.email }).toArray();
 
             res.json(result);
         });
 
 
+        // requests management
+
+        // post new request
+
+        app.post('/requests', verifyToken, async (req, res) => {
+
+
+            const { userEmail, petId } = req.body;
+
+            const pet = await petsCollection.findOne({ _id: new ObjectId(petId) });
+
+            if (!pet) {
+                return res.status(404).json({ message: 'Pet not found' });
+            }
+
+            if (userEmail === req.user.email) {
+                return res.status(400).json({ message: "You cannot request to adopt your own pet" })
+            }
+
+            if (pet.adopted) {
+                return res.status(400).json({ message: 'This pet is already adopted' });
+            }
+
+            const existing = await requestsCollection.findOne({
+                petId: new ObjectId(petId),
+                userId: new ObjectId(req.user.id),
+                status: 'pending',
+            });
+
+            if (existing) {
+                return res.status(400).json({ message: 'You already have a pending request for this pet' });
+            }
+
+            const newRequest = {
+                petId: new ObjectId(petId),
+                userId: new ObjectId(req.user.id),
+                userEmail: userEmail,
+                userName: req.user.name,
+                pickupDate: new Date(pickupDate),
+                message: message || '',
+                status: 'pending',
+                createdAt: new Date(),
+            };
+
+            const result = await requestCollections.insertOne(newRequest)
+
+            res.status(201).json({ ...newRequest, _id: result.insertedId });
+
+        })
+
+        
 
 
 
