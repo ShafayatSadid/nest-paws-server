@@ -270,35 +270,35 @@ async function run() {
                 const { id } = req.params;
                 const { status } = req.body;
 
-                
+
                 const request = await requestsCollection.findOne({ _id: new ObjectId(id) });
                 if (!request) {
                     return res.status(404).json({ message: 'Request not found' });
                 }
 
-            
+
                 const pet = await petsCollection.findOne({ _id: request.petId });
                 if (!pet) {
                     return res.status(404).json({ message: 'Pet not found' });
                 }
 
-             
+
                 if (pet.ownerEmail !== req.user.email) {
                     return res.status(403).json({ message: 'Not authorized' });
                 }
 
-               
+
                 if (request.status !== 'pending') {
                     return res.status(400).json({ message: 'Request already processed' });
                 }
 
-                
+
                 if (status === 'approved') {
                     if (pet.adopted) {
                         return res.status(400).json({ message: 'Pet is already adopted' });
                     }
 
-                    
+
                     await petsCollection.updateOne(
                         { _id: new ObjectId(pet._id) },
                         { $set: { adopted: true } }
@@ -314,7 +314,7 @@ async function run() {
                     );
                 }
 
-              
+
                 await requestsCollection.updateOne(
                     { _id: new ObjectId(id) },
                     { $set: { status } }
@@ -324,6 +324,40 @@ async function run() {
 
             } catch (error) {
                 console.error('Error updating request status:', error);
+                res.status(500).json({ message: error.message });
+            }
+        });
+
+
+        // DELETE /
+        app.delete('/requests/:id', verifyToken, async (req, res) => {
+            try {
+                const { id } = req.params;
+
+                
+                const request = await requestsCollection.findOne({ _id: new ObjectId(id) });
+                if (!request) {
+                    return res.status(404).json({ message: 'Request not found' });
+                }
+
+              
+                if (request.userId.toString() !== req.user.id) {
+                    return res.status(403).json({ message: 'Not authorized to cancel this request' });
+                }
+
+                
+                if (request.status !== 'pending') {
+                    return res.status(400).json({ message: 'Only pending requests can be cancelled' });
+                }
+
+                
+                await requestsCollection.deleteOne({ _id: new ObjectId(id) });
+
+               
+                res.json({ message: 'Request cancelled successfully' });
+
+            } catch (error) {
+                console.error('Error cancelling request:', error);
                 res.status(500).json({ message: error.message });
             }
         });
