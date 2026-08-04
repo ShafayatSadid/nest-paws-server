@@ -65,7 +65,7 @@ const verifyToken = async (req, res, next) => {
 
 async function run() {
     try {
-        await client.connect();
+        // await client.connect();
         const db = client.db("nest-paws-server")
         const petsCollection = db.collection("pets")
         const requestCollections = db.collection("requests")
@@ -214,10 +214,10 @@ async function run() {
         });
 
         // GET by user
-        app.get('/requests/my-requests', verifyToken, async (req, res) => {
+        app.get('/my-requests', verifyToken, async (req, res) => {
             try {
 
-                const requests = await requestsCollection.find({ userId: new ObjectId(req.user.id) }).sort({ createdAt: -1 }).toArray();
+                const requests = await requestCollections.find({ userId: new ObjectId(req.user.id) }).sort({ createdAt: -1 }).toArray();
 
 
                 const requestsWithPet = await Promise.all(
@@ -255,7 +255,7 @@ async function run() {
                 }
 
 
-                const requests = await requestsCollection
+                const requests = await requestCollections
                     .find({ petId: new ObjectId(petId) })
                     .sort({ createdAt: -1 })
                     .toArray();
@@ -276,7 +276,7 @@ async function run() {
                 const { status } = req.body;
 
 
-                const request = await requestsCollection.findOne({ _id: new ObjectId(id) });
+                const request = await requestCollections.findOne({ _id: new ObjectId(id) });
                 if (!request) {
                     return res.status(404).json({ message: 'Request not found' });
                 }
@@ -309,7 +309,7 @@ async function run() {
                         { $set: { adopted: true } }
                     );
 
-                    await requestsCollection.updateMany(
+                    await requestCollections.updateMany(
                         {
                             petId: new ObjectId(pet._id),
                             status: 'pending',
@@ -320,7 +320,7 @@ async function run() {
                 }
 
 
-                await requestsCollection.updateOne(
+                await requestCollections.updateOne(
                     { _id: new ObjectId(id) },
                     { $set: { status } }
                 );
@@ -340,7 +340,7 @@ async function run() {
                 const { id } = req.params;
 
 
-                const request = await requestsCollection.findOne({ _id: new ObjectId(id) });
+                const request = await requestCollections.findOne({ _id: new ObjectId(id) });
                 if (!request) {
                     return res.status(404).json({ message: 'Request not found' });
                 }
@@ -356,7 +356,7 @@ async function run() {
                 }
 
 
-                await requestsCollection.deleteOne({ _id: new ObjectId(id) });
+                await requestCollections.deleteOne({ _id: new ObjectId(id) });
 
 
                 res.json({ message: 'Request cancelled successfully' });
@@ -368,7 +368,7 @@ async function run() {
         });
 
 
-        await client.db("admin").command({ ping: 1 });
+        // await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You successfully connected to MongoDB!");
     } finally {
 
